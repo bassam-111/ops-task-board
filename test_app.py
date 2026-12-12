@@ -60,3 +60,44 @@ if __name__ == "__main__":
             fn()
             print(f"PASS {name}")
     print("All tests passed.")
+
+
+def test_add_rejects_invalid_input():
+    bad_forms = [
+        {"title": "", "owner": "Bassam", "client": "X", "status": "To Do",
+         "priority": "Low", "due_date": "2026-11-10"},
+        {"title": "T", "owner": "Bassam", "client": "X", "status": "Weird",
+         "priority": "Low", "due_date": "2026-11-10"},
+        {"title": "T", "owner": "Bassam", "client": "X", "status": "To Do",
+         "priority": "Urgent", "due_date": "2026-11-10"},
+        {"title": "T", "owner": "Bassam", "client": "X", "status": "To Do",
+         "priority": "Low", "due_date": "2026-02-30"},
+        {"title": "T", "owner": "Bassam", "client": "X", "status": "To Do",
+         "priority": "Low", "due_date": "not-a-date"},
+    ]
+    for form in bad_forms:
+        resp = client.post("/add", data=form)
+        assert resp.status_code == 400, form
+
+
+def test_concurrent_adds_get_unique_ids():
+    import threading
+    import csv as _csv
+    results = []
+
+    def add_one(n):
+        r = client.post("/add", data={
+            "title": f"Race task {n}", "owner": "Bassam", "client": "Race",
+            "status": "To Do", "priority": "Low", "due_date": "2026-11-10"})
+        results.append(r.status_code)
+
+    threads = [threading.Thread(target=add_one, args=(n,)) for n in range(5)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert results == [302] * 5, results
+    with open("/tmp/test_tasks.csv", newline="", encoding="utf-8") as f:
+        ids = [row["id"] for row in _csv.DictReader(f)
+               if row["title"].startswith("Race task")]
+    assert len(ids) == 5 and len(set(ids)) == 5, ids

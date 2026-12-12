@@ -6,15 +6,40 @@ Everything runs locally; no database or external service is needed.
 """
 
 import csv
+import fcntl
 import os
 from datetime import date
 
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(BASE_DIR, "data", "tasks.csv")
 
 app = Flask(__name__)
+
+STATUSES = {"To Do", "In Progress", "Done"}
+PRIORITIES = {"High", "Medium", "Low"}
+
+
+def append_task(row):
+    """Append one row, allocating its id under an exclusive file lock.
+
+    Re-reading the CSV inside the lock (instead of max(id)+1 from a
+    pre-lock read) stops two concurrent /add requests getting the same id.
+    """
+    with open(DATA_FILE, "a+", newline="", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            f.seek(0)
+            existing = list(csv.DictReader(f))
+            row["id"] = max((int(t["id"]) for t in existing), default=0) + 1
+            f.seek(0, os.SEEK_END)
+            writer = csv.DictWriter(f, fieldnames=list(row.keys()))
+            writer.writerow(row)
+            f.flush()
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+    return row
 
 
 def load_tasks():
@@ -85,21 +110,32 @@ def api_tasks():
 
 @app.route("/add", methods=["POST"])
 def add_task():
-    """Append a new task to the CSV and return to the board."""
-    tasks = load_tasks()
-    new_id = max(int(t["id"]) for t in tasks) + 1 if tasks else 1
-    row = {
-        "id": new_id,
-        "title": request.form["title"].strip(),
-        "owner": request.form["owner"].strip(),
-        "status": request.form["status"],
-        "priority": request.form["priority"],
-        "due_date": request.form["due_date"],
-        "client": request.form["client"].strip(),
-    }
-    with open(DATA_FILE, "a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=list(row.keys()))
-        writer.writerow(row)
+    """Validate the form, then append the task (id allocated under lock)."""
+    title = (request.form.get("title") or "").strip()
+    owner = (request.form.get("owner") or "").strip()
+    client = (request.form.get("client") or "").strip()
+    status = request.form.get("status") or ""
+    priority = request.form.get("priority") or ""
+    due_date = (request.form.get("due_date") or "").strip()
+    if not title or not owner or not client:
+        abort(400, "Title, owner and client are all required.")
+    if status not in STATUSES:
+        abort(400, "Status must be To Do, In Progress or Done.")
+    if priority not in PRIORITIES:
+        abort(400, "Priority must be High, Medium or Low.")
+    try:
+        date.fromisoformat(due_date)
+    except ValueError:
+        abort(400, "Due date must be a real date (YYYY-MM-DD).")
+    append_task({
+        "id": 0,  # replaced inside append_task, under the lock
+        "title": title,
+        "owner": owner,
+        "status": status,
+        "priority": priority,
+        "due_date": due_date,
+        "client": client,
+    })
     return redirect(url_for("board"))
 
 
