@@ -33,7 +33,8 @@ Then open http://127.0.0.1:5000/ in a browser.
 ## Tests
 
 ```bash
-.venv/bin/python test_app.py
+.venv/bin/python -m pytest -q
+# or: .venv/bin/python test_app.py
 ```
 
 Uses Flask's test client against a scratch copy of the CSV, so the sample
@@ -41,23 +42,22 @@ data is never modified by tests.
 
 ## Sample output
 
-Board counts for the bundled sample data (12 tasks, as of 2026-10-31):
+Board counts for the bundled sample data (12 tasks, as of 2026-12-12;
+the sample dates are fixed Dec 2026, so add `?today=2026-12-12` to
+reproduce this mix on a later date):
 
 - Total: 12 — To Do: 5, In Progress: 4, Done: 3, Overdue: 3
 - Overdue examples: "Follow up on pending invoice approvals" (Bassam, due
-  2026-10-30), "Reconcile October delivery tracker" (Daniyal, due
-  2026-10-29), and "Fix broken links in client dashboard export" (Bassam,
-  due 2026-10-30)
+  2026-12-11), "Reconcile delivery tracker" (Daniyal, due
+  2026-12-10), and "Fix broken links in client dashboard export" (Bassam,
+  due 2026-12-11)
 
-Test run (2026-10-31):
+Test run:
 
-```
-PASS test_board_loads
-PASS test_owner_filter
-PASS test_api_returns_json
-PASS test_add_task
-All tests passed.
-```
+9 tests pass (`python -m pytest -q`), covering board load, owner/status
+filters, the JSON API, adding a task, invalid-input rejection,
+concurrent adds getting unique ids, task-state boundaries, and
+malformed stored rows not crashing the board.
 
 A live server check also returned HTTP 200 for both `/` and `/api/tasks`.
 

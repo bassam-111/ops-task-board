@@ -32,27 +32,49 @@ def append_task(row):
         try:
             f.seek(0)
             existing = list(csv.DictReader(f))
-            row["id"] = max((int(t["id"]) for t in existing), default=0) + 1
+            ids = []
+            for t in existing:
+                try:
+                    ids.append(int(t.get("id") or 0))
+                except ValueError:
+                    continue
+            row["id"] = max(ids, default=0) + 1
             f.seek(0, os.SEEK_END)
-            writer = csv.DictWriter(f, fieldnames=list(row.keys()))
-            writer.writerow(row)
+            writer = csv.DictWriter(f, fieldnames=FIELDS)
+            if f.tell() == 0:
+                writer.writeheader()
+            writer.writerow({field: row.get(field, "") for field in FIELDS})
             f.flush()
         finally:
             fcntl.flock(f, fcntl.LOCK_UN)
     return row
 
 
+FIELDS = ["id", "title", "owner", "status", "priority", "due_date", "client"]
+
+
 def load_tasks():
-    """Read tasks from CSV, returning a list of dicts (one per row)."""
+    """Read tasks from CSV; missing file/columns give an empty board.
+
+    Rows are normalised to FIELDS so a malformed row (short row, extra
+    columns) cannot crash the board with a KeyError.
+    """
+    if not os.path.exists(DATA_FILE):
+        return []
     with open(DATA_FILE, newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        return [{field: (row.get(field) or "") for field in FIELDS}
+                for row in csv.DictReader(f)
+                if any((v or "").strip() for v in row.values() if isinstance(v, str))]
 
 
 def task_state(task, today):
     """Classify a task as overdue / due-soon / on-track / done."""
-    if task["status"] == "Done":
+    if task.get("status") == "Done":
         return "done"
-    due = date.fromisoformat(task["due_date"])
+    try:
+        due = date.fromisoformat(task.get("due_date") or "")
+    except ValueError:
+        return "overdue"  # unparseable stored date needs attention, not a 500
     if due < today:
         return "overdue"
     if (due - today).days <= 2:
@@ -60,10 +82,18 @@ def task_state(task, today):
     return "on-track"
 
 
+def _today_or_400():
+    raw = request.args.get("today")
+    try:
+        return date.fromisoformat(raw) if raw else date.today()
+    except ValueError:
+        abort(400, "today must be YYYY-MM-DD")
+
+
 @app.route("/")
 def board():
     """Dashboard page, optionally filtered by ?owner= and ?status=."""
-    today = date.today()
+    today = _today_or_400()
     tasks = load_tasks()
     owner_filter = request.args.get("owner", "")
     status_filter = request.args.get("status", "")
@@ -71,22 +101,22 @@ def board():
     filtered = [
         t
         for t in tasks
-        if (not owner_filter or t["owner"] == owner_filter)
-        and (not status_filter or t["status"] == status_filter)
+        if (not owner_filter or t.get("owner") == owner_filter)
+        and (not status_filter or t.get("status") == status_filter)
     ]
     for task in filtered:
         task["state"] = task_state(task, today)
 
     counts = {
         "total": len(tasks),
-        "done": sum(1 for t in tasks if t["status"] == "Done"),
-        "in_progress": sum(1 for t in tasks if t["status"] == "In Progress"),
-        "todo": sum(1 for t in tasks if t["status"] == "To Do"),
+        "done": sum(1 for t in tasks if t.get("status") == "Done"),
+        "in_progress": sum(1 for t in tasks if t.get("status") == "In Progress"),
+        "todo": sum(1 for t in tasks if t.get("status") == "To Do"),
         "overdue": sum(
             1 for t in tasks if task_state(t, today) == "overdue"
         ),
     }
-    owners = sorted({t["owner"] for t in tasks})
+    owners = sorted({t.get("owner") or "" for t in tasks} - {""})
     return render_template(
         "index.html",
         tasks=filtered,
@@ -101,7 +131,7 @@ def board():
 @app.route("/api/tasks")
 def api_tasks():
     """JSON view of all tasks, with the same overdue/due-soon flags."""
-    today = date.today()
+    today = _today_or_400()
     tasks = load_tasks()
     for task in tasks:
         task["state"] = task_state(task, today)

@@ -25,7 +25,7 @@ def test_board_loads():
 def test_owner_filter():
     resp = client.get("/?owner=Daniyal")
     assert resp.status_code == 200
-    assert b"Reconcile October delivery tracker" in resp.data
+    assert b"Reconcile delivery tracker" in resp.data
     assert b"Follow up on pending invoice approvals" not in resp.data
 
 
@@ -121,3 +121,12 @@ if __name__ == "__main__":
             fn()
             print(f"PASS {name}")
     print("All tests passed.")
+
+
+def test_malformed_stored_row_does_not_500():
+    from datetime import date as _date
+    assert app_module.task_state({"status": "To Do", "due_date": "bogus"},
+                                 _date(2026, 12, 12)) == "overdue"
+    assert app_module.task_state({}, _date(2026, 12, 12)) == "overdue"
+    assert client.get("/?today=bogus").status_code == 400
+    assert client.get("/?today=2026-12-12").status_code == 200
