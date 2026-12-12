@@ -54,14 +54,6 @@ def test_add_task():
     assert b"Test handover note" in resp.data
 
 
-if __name__ == "__main__":
-    for name, fn in list(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print(f"PASS {name}")
-    print("All tests passed.")
-
-
 def test_add_rejects_invalid_input():
     bad_forms = [
         {"title": "", "owner": "Bassam", "client": "X", "status": "To Do",
@@ -101,3 +93,31 @@ def test_concurrent_adds_get_unique_ids():
         ids = [row["id"] for row in _csv.DictReader(f)
                if row["title"].startswith("Race task")]
     assert len(ids) == 5 and len(set(ids)) == 5, ids
+
+
+def test_task_state_boundaries():
+    from datetime import date
+    today = date(2026, 11, 5)
+    base = {"status": "To Do", "due_date": "2026-11-05"}
+    assert app_module.task_state(base, today) == "due-soon"       # due today
+    assert app_module.task_state({**base, "due_date": "2026-11-07"}, today) == "due-soon"
+    assert app_module.task_state({**base, "due_date": "2026-11-08"}, today) == "on-track"
+    assert app_module.task_state({**base, "due_date": "2026-11-04"}, today) == "overdue"
+    # Done wins even when the due date has passed.
+    assert app_module.task_state(
+        {"status": "Done", "due_date": "2026-11-01"}, today) == "done"
+
+
+def test_status_filter():
+    resp = client.get("/?status=Done")
+    assert resp.status_code == 200
+    assert b"Prepare weekly client status digest" in resp.data
+    assert b"Update onboarding checklist for new account" not in resp.data
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print(f"PASS {name}")
+    print("All tests passed.")

@@ -60,3 +60,7 @@ All tests passed.
 ```
 
 A live server check also returned HTTP 200 for both `/` and `/api/tasks`.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
