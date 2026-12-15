@@ -42,15 +42,15 @@ data is never modified by tests.
 
 ## Sample output
 
-Board counts for the bundled sample data (12 tasks, as of 2026-12-12;
-the sample dates are fixed Dec 2026, so add `?today=2026-12-12` to
+Board counts for the bundled sample data (12 tasks, as of 2027-01-16;
+the sample dates are fixed Jan 2027, so add `?today=2027-01-16` to
 reproduce this mix on a later date):
 
 - Total: 12 — To Do: 5, In Progress: 4, Done: 3, Overdue: 3
 - Overdue examples: "Follow up on pending invoice approvals" (Bassam, due
-  2026-12-11), "Reconcile delivery tracker" (Daniyal, due
-  2026-12-10), and "Fix broken links in client dashboard export" (Bassam,
-  due 2026-12-11)
+  2027-01-15), "Reconcile delivery tracker" (Daniyal, due
+  2027-01-14), and "Fix broken links in client dashboard export" (Bassam,
+  due 2027-01-15)
 
 Test run:
 

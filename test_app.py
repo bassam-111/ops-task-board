@@ -129,4 +129,4 @@ def test_malformed_stored_row_does_not_500():
                                  _date(2026, 12, 12)) == "overdue"
     assert app_module.task_state({}, _date(2026, 12, 12)) == "overdue"
     assert client.get("/?today=bogus").status_code == 400
-    assert client.get("/?today=2026-12-12").status_code == 200
+    assert client.get("/?today=2027-01-16").status_code == 200
